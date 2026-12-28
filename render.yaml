@@ -2,7 +2,7 @@ services:
   - type: web
     name: Interview-OS
     runtime: node
-    buildCommand: npm ci && npm run build --workspace=@ims/server
+    buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /api/v1/health
     envVars:
@@ -12,14 +12,3 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      - key: CLIENT_ORIGIN
-        value: https://interview-os-bhatt-client.onrender.com
-
-  - type: web
-    name: interview-os-bhatt-client
-    runtime: static
-    buildCommand: npm ci && npm run build --workspace=@ims/client
-    staticPublishPath: apps/client/dist
-    envVars:
-      - key: VITE_API_URL
-        value: https://interview-os-5ect.onrender.com/api/v1

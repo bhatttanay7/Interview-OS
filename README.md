@@ -56,26 +56,23 @@ Free-response and code questions intentionally require human review. Running arb
 
 5. Create a regular account. To administer a company, open **Me** and register its profile; the account becomes its company administrator immediately.
 
-The client uses `http://localhost:3001/api/v1` by default. Set `VITE_API_URL` if the API is hosted elsewhere, and set `CLIENT_ORIGIN` to the exact browser origin in the server configuration. PostgreSQL must be listening on the host/port in `DATABASE_URL`, and its target database must already exist.
+In development, the client uses `http://localhost:3001/api/v1` by default. Set `VITE_API_URL` and `CLIENT_ORIGIN` only when the development client and API use different origins. In production, the client uses the same-origin `/api/v1` path. PostgreSQL must be listening on the host/port in `DATABASE_URL`, and its target database must already exist.
 
 ## Deploy to Render with Neon
 
-The root [`render.yaml`](./render.yaml) describes a Render Node web service for the API and a Render static site for the Vite client. Connect the GitHub repository to Render and create or sync the Blueprint. The API service root redirects to the configured client; if `CLIENT_ORIGIN` points back to the API, it reports a configuration error instead of creating a redirect loop. Use the static site URL for the application and `/api/v1/health` to check API availability. In the API service’s environment, set:
+The root [`render.yaml`](./render.yaml) describes one Render Node web service that serves both the Vite client and API on the same domain. Connect the GitHub repository to Render and create or sync the Blueprint. Open the service URL for the application and `/api/v1/health` to check API availability. In the service’s environment, set:
 
 - `DATABASE_URL`: the Neon PostgreSQL connection string (use Neon’s pooled connection string for the app).
 - `JWT_SECRET`: a unique random secret of at least 32 characters. Render generates one when creating the Blueprint.
-- `CLIENT_ORIGIN`: the exact public URL of the Render static site; update this if Render assigns a different domain or you use a custom domain.
 - `PORT`: supplied by Render automatically; the API also supports `API_PORT` for local use.
 
-Set the static site’s `VITE_API_URL` to the API’s public URL plus `/api/v1` (the current Blueprint value is `https://interview-os-5ect.onrender.com/api/v1`). If service names or domains change, update both `VITE_API_URL` and the API’s `CLIENT_ORIGIN`, then redeploy both services because Vite embeds its API URL at build time. The API runs the idempotent PostgreSQL schema migration before startup.
+The client uses the same-origin `/api/v1` path in production, so no separate client service, `VITE_API_URL`, or `CLIENT_ORIGIN` setting is required. The API runs the idempotent PostgreSQL schema migration before startup.
 
 Render build and start commands:
 
 ```text
-Build (API): npm ci && npm run build --workspace=@ims/server
-Start (API): npm start
-Build (client): npm ci && npm run build --workspace=@ims/client
-Publish directory (client): apps/client/dist
+Build: npm ci && npm run build
+Start: npm start
 ```
 
 The `.gitignore` excludes `.env` and `.env.*` while allowing `.env.example`; never add production connection strings or secrets to GitHub.

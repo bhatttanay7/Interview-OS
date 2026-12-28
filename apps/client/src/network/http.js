@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api/v1';
+const API_URL = import.meta.env.PROD ? '/api/v1' : import.meta.env.VITE_API_URL ?? 'http://localhost:3001/api/v1';
 const API_ORIGIN = new URL(API_URL, window.location.origin).origin;
 export class HttpError extends Error {
     status;
