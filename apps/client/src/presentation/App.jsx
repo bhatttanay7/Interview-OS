@@ -52,19 +52,19 @@ function AuthScreen() {
           <Brand light/>
           <div className="relative z-10 max-w-lg">
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-100">
-              <Sparkles size={14}/> A calmer way to hire
+              <Sparkles size={14}/> A more structured hiring process
             </div>
-            <h1 className="text-5xl font-semibold leading-[1.12] tracking-tight">Make every interview count.</h1>
+            <h1 className="text-5xl font-semibold leading-[1.12] tracking-tight">A clear path from application to offer.</h1>
             <p className="mt-5 max-w-md text-base leading-7 text-blue-100/75">
-              Keep requests, interview stages, and your question library together in one considered workspace.
+              Manage candidate requests, interview stages, assessments, and hiring decisions in one workspace.
             </p>
             <div className="mt-10 flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.07] p-4">
               <div className="grid size-11 place-items-center rounded-xl bg-teal-300/15 text-teal-200"><ShieldCheck size={21}/></div>
-              <div><p className="text-sm font-medium">Built around your process</p><p className="mt-1 text-xs text-blue-100/70">A clear view from request to final round</p></div>
+              <div><p className="text-sm font-medium">Designed for your workflow</p><p className="mt-1 text-xs text-blue-100/70">A consistent view from request through final stage</p></div>
               <ArrowRight className="ml-auto text-blue-100/70" size={18}/>
             </div>
           </div>
-          <p className="text-xs text-blue-100/50">INTERVIEWOS · YOUR HIRING WORKSPACE</p>
+          <p className="text-xs text-blue-100/50">INTERVIEWOS · INTERVIEW MANAGEMENT</p>
           <div className="pointer-events-none absolute -left-20 bottom-10 size-72 rounded-full border border-white/10"/>
           <div className="pointer-events-none absolute bottom-28 left-24 size-44 rounded-full border border-white/10"/>
         </section>
@@ -81,7 +81,7 @@ function AuthScreen() {
           </div>
 
           <form onSubmit={submit} className="space-y-5">
-            {register && <Field label="Full name" value={name} onChange={setName} placeholder="e.g. Alex Morgan" autoComplete="name"/>}
+            {register && <Field label="Full name" value={name} onChange={setName} placeholder="For example, Alex Morgan" autoComplete="name"/>}
             {register && <Field label="Mobile number" type="tel" value={mobileNumber} onChange={setMobileNumber} placeholder="+1 555 010 1234" autoComplete="tel" maxLength={25}/>}
             <Field label="Email address" type="email" value={email} onChange={setEmail} placeholder="you@company.com" autoComplete="email"/>
             <div>
@@ -93,10 +93,10 @@ function AuthScreen() {
                 </button>
               </div>
             </div>
-            {!register && <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} className="size-4 accent-teal-700"/>Remember me on this device</label>}
+            {!register && <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} className="size-4 accent-teal-700"/>Keep me signed in on this device</label>}
             {error && <ErrorBanner message={error}/>}
             <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#183256] px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-[#23456f] disabled:cursor-wait disabled:opacity-60">
-              {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'} {!busy && <ArrowRight size={16}/>}
+              {busy ? 'Processing…' : register ? 'Create account' : 'Sign in'} {!busy && <ArrowRight size={16}/>}
             </button>
           </form>
 
@@ -107,7 +107,7 @@ function AuthScreen() {
             </button>
           </p>
           <div className="mt-10 border-t border-slate-100 pt-5 text-center text-xs text-slate-400">
-            After signing in, use the Me tab to register a company or manage your account.
+            After signing in, open My profile to register a company or manage your account.
           </div>
         </section>
       </div>
@@ -121,7 +121,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', autoComplet
 function Brand({ light = false }) {
     return <div className="flex items-center gap-3">
     <div className={`grid size-10 place-items-center rounded-xl ${light ? 'bg-white/15 text-white' : 'bg-[#183256] text-white'}`}><InterviewOSMark/></div>
-    <div><p className={`text-lg font-semibold tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>InterviewOS</p><p className={`text-[11px] ${light ? 'text-blue-100/65' : 'text-slate-500'}`}>People, thoughtfully matched.</p></div>
+    <div><p className={`text-lg font-semibold tracking-tight ${light ? 'text-white' : 'text-slate-900'}`}>InterviewOS</p><p className={`text-[11px] ${light ? 'text-blue-100/65' : 'text-slate-500'}`}>A coordinated interview workspace.</p></div>
   </div>;
 }
 function InterviewOSMark() {
@@ -143,8 +143,99 @@ function Workspace() {
     const [unreadCount, setUnreadCount] = useState(0);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
+    const [showGuide, setShowGuide] = useState(false);
+    const [interviewStartQueue, setInterviewStartQueue] = useState([]);
+    const [interviewOpenTarget, setInterviewOpenTarget] = useState(null);
+    const seenNotificationIds = useRef(new Set());
+    const seenInterviewStartIds = useRef(new Set());
+    const hasNotificationSnapshot = useRef(false);
+    const audioContextRef = useRef(null);
     const admin = Boolean(user?.companyId);
     const greeting = useMemo(() => user?.name.split(' ')[0] ?? 'there', [user?.name]);
+    const playNotificationSound = useCallback(() => {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            console.warn('Notification sound is unavailable in this browser.');
+            return;
+        }
+        try {
+            audioContextRef.current ??= new AudioContextClass();
+            const context = audioContextRef.current;
+            const playTone = () => {
+                const oscillator = context.createOscillator();
+                const volume = context.createGain();
+                const start = context.currentTime;
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(880, start);
+                oscillator.frequency.setValueAtTime(660, start + 0.1);
+                volume.gain.setValueAtTime(0.0001, start);
+                volume.gain.exponentialRampToValueAtTime(0.08, start + 0.015);
+                volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+                oscillator.connect(volume);
+                volume.connect(context.destination);
+                oscillator.start(start);
+                oscillator.stop(start + 0.29);
+            };
+            if (context.state === 'suspended')
+                void context.resume().then(playTone).catch((reason) => console.warn('Could not play the notification sound.', reason));
+            else
+                playTone();
+        }
+        catch (reason) {
+            console.warn('Could not play the notification sound.', reason);
+        }
+    }, []);
+    const applyNotificationSnapshot = useCallback((notificationData) => {
+        const incoming = notificationData.notifications ?? [];
+        const fresh = incoming.filter((notification) => !seenNotificationIds.current.has(notification.id));
+        if (hasNotificationSnapshot.current) {
+            fresh.forEach(() => playNotificationSound());
+        }
+        else {
+            incoming.filter((notification) => !notification.read_at &&
+                Date.now() - new Date(notification.created_at).getTime() < 60_000)
+                .forEach(() => playNotificationSound());
+        }
+        const startAlerts = incoming.filter((notification) => notification.type === 'interview_start' &&
+            (!hasNotificationSnapshot.current || fresh.includes(notification)) &&
+            !notification.read_at && !seenInterviewStartIds.current.has(notification.id));
+        for (const notification of startAlerts)
+            seenInterviewStartIds.current.add(notification.id);
+        if (startAlerts.length)
+            setInterviewStartQueue((current) => [...current, ...startAlerts]);
+        for (const notification of incoming)
+            seenNotificationIds.current.add(notification.id);
+        hasNotificationSnapshot.current = true;
+        setNotifications(incoming);
+        setUnreadCount(notificationData.unreadCount);
+    }, [playNotificationSound]);
+    useEffect(() => () => {
+        if (audioContextRef.current && audioContextRef.current.state !== 'closed')
+            void audioContextRef.current.close();
+    }, []);
+    useEffect(() => {
+        const unlockAudio = () => {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass)
+                return;
+            try {
+                audioContextRef.current ??= new AudioContextClass();
+                if (audioContextRef.current.state === 'suspended')
+                    void audioContextRef.current.resume().catch((reason) => console.warn('Could not enable notification audio.', reason));
+            }
+            catch (reason) {
+                console.warn('Could not enable notification audio.', reason);
+            }
+            window.removeEventListener('pointerdown', unlockAudio);
+            window.removeEventListener('keydown', unlockAudio);
+        };
+        window.addEventListener('pointerdown', unlockAudio);
+        window.addEventListener('keydown', unlockAudio);
+        return () => {
+            window.removeEventListener('pointerdown', unlockAudio);
+            window.removeEventListener('keydown', unlockAudio);
+        };
+    }, []);
     const refresh = useCallback(async () => {
         if (!user)
             return;
@@ -153,8 +244,7 @@ function Workspace() {
         try {
             const [dashboard, notificationData] = await Promise.all([api.dashboard(), api.notifications()]);
             setStats(dashboard.stats);
-            setNotifications(notificationData.notifications);
-            setUnreadCount(notificationData.unreadCount);
+            applyNotificationSnapshot(notificationData);
             if (admin) {
                 const [requestData, libraryData, companyData] = await Promise.all([
                     api.companyRequests(), api.libraries(), api.myCompany(),
@@ -178,8 +268,66 @@ function Workspace() {
         finally {
             setLoading(false);
         }
-    }, [user, admin]);
+    }, [user, admin, applyNotificationSnapshot]);
     useEffect(() => { void refresh(); }, [refresh]);
+    useEffect(() => {
+        if (!user)
+            return undefined;
+        let active = true;
+        const pollNotifications = async () => {
+            try {
+                const notificationData = await api.notifications();
+                if (active)
+                    applyNotificationSnapshot(notificationData);
+            }
+            catch (reason) {
+                if (active)
+                    setError(reason instanceof Error ? reason.message : 'Unable to refresh notifications.');
+            }
+        };
+        const timer = window.setInterval(() => { void pollNotifications(); }, 15_000);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+        };
+    }, [user, applyNotificationSnapshot]);
+    async function acknowledgeInterviewStart(notification) {
+        try {
+            const result = await api.markNotificationRead(notification.id);
+            setNotifications((current) => current.map((item) => item.id === notification.id ? result.notification : item));
+            setUnreadCount((current) => Math.max(0, current - (notification.read_at ? 0 : 1)));
+            setInterviewStartQueue((current) => current.filter((item) => item.id !== notification.id));
+            setError('');
+        }
+        catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Unable to update the interview notification.');
+        }
+    }
+    async function goToInterview(notification) {
+        const phaseId = notification.event_key?.startsWith('candidate-start:')
+            ? notification.event_key.slice('candidate-start:'.length)
+            : '';
+        if (!phaseId) {
+            setError('This interview link is no longer available. Open My interviews to review your schedule.');
+            return;
+        }
+        try {
+            const { requests: latestRequests } = await api.requests();
+            const targetRequest = latestRequests.find((item) => item.phases.some((phase) => phase.id === phaseId));
+            if (!targetRequest) {
+                setError('This interview is no longer available. Review your current schedule in My interviews.');
+                return;
+            }
+            setRequests(latestRequests);
+            setMyRequests(latestRequests);
+            setInterviewOpenTarget({ requestId: targetRequest.id, phaseId, nonce: Date.now() });
+            setPage('interviews');
+            await acknowledgeInterviewStart(notification);
+        }
+        catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Unable to open this interview.');
+        }
+    }
     const navItems = [
         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
         ...(admin ? [
@@ -188,7 +336,7 @@ function Workspace() {
         ...(admin ? [{ id: 'libraries', label: 'Interview Library', icon: BookOpen }] : []),
         ...(!admin ? [{ id: 'companies', label: 'Explore companies', icon: Building2 }] : []),
         { id: 'notifications', label: 'Notifications', icon: Bell },
-        { id: 'me', label: 'Me', icon: UsersRound },
+        { id: 'me', label: 'My profile', icon: UsersRound },
     ];
     return <div className="min-h-screen bg-slate-50 text-slate-900">
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[258px] flex-col border-r border-slate-200/80 bg-white px-5 py-6 lg:flex">
@@ -200,11 +348,11 @@ function Workspace() {
           {id === 'company-requests' && Number(stats.pending_requests) > 0 && <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{stats.pending_requests}</span>}
         </button>)}
       </nav>
-      <div className="mt-auto rounded-2xl bg-[#f5f7fa] p-4">
-        <div className="mb-3 grid size-9 place-items-center rounded-xl bg-white text-teal-700 shadow-sm"><CircleHelp size={18}/></div>
-        <p className="text-sm font-semibold">Need a hand?</p>
-        <p className="mt-1 text-xs leading-5 text-slate-500">Your interview stages and candidate details live here.</p>
-      </div>
+      <button type="button" onClick={() => setShowGuide(true)} className="mt-auto rounded-2xl bg-[#f5f7fa] p-4 text-left transition hover:bg-[#edf4f5]" aria-label="Open the InterviewOS usage guide">
+        <span className="mb-3 grid size-9 place-items-center rounded-xl bg-white text-teal-700 shadow-sm"><CircleHelp size={18}/></span>
+        <span className="block text-sm font-semibold">How to use InterviewOS</span>
+        <span className="mt-1 block text-xs leading-5 text-slate-500">Open the step-by-step guide.</span>
+      </button>
       <UserCard user={user} onSignOut={signOut}/>
     </aside>
 
@@ -223,6 +371,7 @@ function Workspace() {
 
       {mobileNav && <nav className="fixed inset-x-0 top-[76px] z-20 border-b border-slate-200 bg-white px-4 py-2 shadow-lg lg:hidden">
         {navItems.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setPage(id); setMobileNav(false); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-700 hover:bg-slate-50"><Icon size={17}/>{label}</button>)}
+        <button type="button" onClick={() => { setShowGuide(true); setMobileNav(false); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-700 hover:bg-slate-50"><CircleHelp size={17}/>How to use InterviewOS</button>
         <button onClick={() => void signOut()} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-700 hover:bg-slate-50"><LogOut size={17}/>Sign out</button>
       </nav>}
 
@@ -230,45 +379,130 @@ function Workspace() {
         <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm text-slate-500">{new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</p>
-            <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-[28px]">{page === 'overview' ? `Good to see you, ${greeting}` : navItems.find((item) => item.id === page)?.label}</h1>
-            <p className="mt-1.5 text-sm text-slate-500">{page === 'overview' ? 'Here’s what’s happening in your interview workspace.' : page === 'interviews' || page === 'company-requests' ? 'Keep every conversation and next step in view.' : page === 'libraries' ? 'Manage written questions and saved Tech interview tasks.' : page === 'companies' ? 'Discover companies and request an interview.' : page === 'notifications' ? 'Security alerts and account activity.' : page === 'me' ? 'Manage your profile and company settings.' : ''}</p>
+            <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-[28px]">{page === 'overview' ? `Welcome, ${greeting}` : navItems.find((item) => item.id === page)?.label}</h1>
+            <p className="mt-1.5 text-sm text-slate-500">{page === 'overview' ? 'Review current activity and upcoming interview milestones.' : page === 'interviews' || page === 'company-requests' ? 'Review requests, scheduled stages, and candidate progress.' : page === 'libraries' ? 'Manage written interview questions and reusable Tech tasks.' : page === 'companies' ? 'Explore company profiles and submit interview requests.' : page === 'notifications' ? 'Review account alerts and interview updates.' : page === 'me' ? 'Manage your profile, company details, and account settings.' : ''}</p>
           </div>
           {page === 'overview' && <button onClick={() => setPage(admin ? 'company-requests' : 'companies')} className="inline-flex items-center gap-2 rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#23456f]">
             {admin ? <><UsersRound size={16}/>Review requests</> : <><Plus size={16}/>Request an interview</>}
           </button>}
         </div>
         {error && <div className="mb-5"><ErrorBanner message={error}/></div>}
-        {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading live workspace data…</div> :
+        {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading workspace data…</div> :
             page === 'overview' ? <Overview admin={admin} stats={stats} requests={requests} setPage={setPage}/> :
                 page === 'company-requests' ? <Interviews admin requests={requests} onRefresh={refresh}/> :
-                        page === 'interviews' ? <Interviews admin={false} canRequest requests={myRequests} onRefresh={refresh}/> :
+                        page === 'interviews' ? <Interviews admin={false} canRequest requests={myRequests} onRefresh={refresh} openTarget={interviewOpenTarget} onTargetHandled={() => setInterviewOpenTarget(null)}/> :
                     page === 'libraries' ? <Libraries libraries={libraries} onRefresh={refresh}/> :
                         page === 'companies' ? <CompanyExplorer companyAdmin={admin} requests={myRequests} onRefresh={refresh}/> :
                             page === 'notifications' ? <NotificationsPage notifications={notifications} unreadCount={unreadCount} onRefresh={refresh}/> :
                                 <MePage company={company} companyAdmin={admin} onRefresh={refresh}/>}
       </main>
     </div>
+    {showGuide && <HowToUseModal admin={admin} onClose={() => setShowGuide(false)}/>}
+    {interviewStartQueue[0] && <InterviewStartAlert notification={interviewStartQueue[0]} onOkay={() => void acknowledgeInterviewStart(interviewStartQueue[0])} onGoToInterview={() => void goToInterview(interviewStartQueue[0])}/>}
   </div>;
+}
+function InterviewStartAlert({ notification, onOkay, onGoToInterview }) {
+    return <div className="fixed inset-0 z-[110] grid place-items-center overflow-y-auto bg-slate-950/55 p-4 backdrop-blur-sm" role="presentation">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="interview-start-title" aria-describedby="interview-start-message" className="w-full max-w-md rounded-3xl border border-white/70 bg-white p-6 shadow-2xl sm:p-8">
+        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-teal-50 text-teal-800"><CalendarDays size={25}/></div>
+        <p className="mt-5 text-center text-xs font-bold uppercase tracking-[0.16em] text-teal-700">Interview update</p>
+        <h2 id="interview-start-title" className="mt-2 text-center text-xl font-semibold text-slate-900">{notification.title}</h2>
+        <p id="interview-start-message" className="mt-3 text-center text-sm leading-6 text-slate-600">{notification.message}</p>
+        <p className="mt-3 text-center text-xs leading-5 text-slate-500">Open your schedule to review the interview details and join or begin the scheduled stage.</p>
+        <div className="mt-7 grid gap-2 sm:grid-cols-2">
+          <button type="button" onClick={onOkay} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Okay</button>
+          <button type="button" onClick={onGoToInterview} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#183256] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#23456f]"><span>Go to Interview</span><ArrowRight size={16}/></button>
+        </div>
+      </section>
+    </div>;
+}
+function HowToUseModal({ admin, onClose }) {
+    const sections = admin
+        ? [
+            {
+                title: '1. Set up your company',
+                text: 'Open Me to create or update your company profile. Your company workspace and its candidate, interview, question, task, and offer data are managed through the connected database.',
+            },
+            {
+                title: '2. Review candidate requests',
+                text: 'Open Company requests to review qualifications and the attached certificate. Approve a request to schedule its first stage, reject it to allow a later re-application, or restrict the candidate to prevent future requests to your company. If you propose a different interview type, the candidate must respond before you decide.',
+            },
+            {
+                title: '3. Prepare the Interview Library',
+                text: 'Use Written Interview to organize questions and Tech Interview to save task instructions. Select written questions or a saved Tech task when scheduling the corresponding stage.',
+            },
+            {
+                title: '4. Schedule each stage',
+                text: 'Schedule stages in order: Written, Oral, then Tech. Written interviews are Live. Choose Live or Local for Oral and Tech; Live stages require a Google Meet link, while Local stages require an address. The next stage becomes available after the candidate passes the previous one.',
+            },
+            {
+                title: '5. Review results and submissions',
+                text: 'Review written free-response answers and assign points in the assessment review. Complete Oral interviews with a Passed or Failed result. For Tech interviews, inspect the submitted source code and optional ZIP before recording the result. Candidate code is stored as text and is never executed by the application.',
+            },
+            {
+                title: '6. Send an offer',
+                text: 'After a candidate passes the Tech stage, prepare an offer with salary and joining details. Choose Local and provide an address, choose Live, or select Joining later and attach a PDF or DOCX document. The candidate can accept or decline, and you will receive a notification of their response.',
+            },
+          ]
+        : [
+            {
+                title: '1. Create your profile',
+                text: 'Register with your name, mobile number, email address, and password. Your mobile number must be unique after spaces and punctuation are removed.',
+            },
+            {
+                title: '2. Explore companies and apply',
+                text: 'Open Explore companies, select a role, provide your qualifications, attach a certificate image, and choose Live or Local as your preferred interview type. You may have one active request with each company while applying to other companies.',
+            },
+            {
+                title: '3. Follow your request status',
+                text: 'A company may approve or reject your request, or restrict future requests. Rejection and missed-interview dismissal allow you to apply again; a restriction prevents further requests to that company. If a company proposes a different interview type, approve or decline the proposal in My interviews.',
+            },
+            {
+                title: '4. Attend each stage on time',
+                text: 'Stages are scheduled in sequence: Written, Oral, then Tech. Attendance opens at the scheduled time. A stage is dismissed if you do not attend within five minutes. Written interviews are completed in the browser; Live Oral or Tech stages open the provided Google Meet link, and Local stages display the meeting address.',
+            },
+            {
+                title: '5. Submit your work and review results',
+                text: 'For a Tech interview, read the task, write your solution, and optionally attach a ZIP archive. Your code is stored for the company to review and is never executed by the application. The company records the result after reviewing your work.',
+            },
+            {
+                title: '6. Respond to an offer',
+                text: 'If you pass the Tech stage, the company may send an offer containing salary, joining date, Local address or Live details, or a Joining later document. Review the details and attached document, then accept or decline the offer.',
+            },
+          ];
+    return <Modal title="How to use InterviewOS" subtitle={admin ? 'A practical guide for company administrators' : 'A practical guide for candidates'} onClose={onClose}>
+      <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+        {sections.map((section) => <section key={section.title} className="rounded-xl border border-slate-200 bg-white p-4">
+          <h3 className="text-sm font-semibold text-slate-900">{section.title}</h3>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{section.text}</p>
+        </section>)}
+        <section className="rounded-xl bg-teal-50 p-4">
+          <h3 className="text-sm font-semibold text-teal-950">Notifications and help</h3>
+          <p className="mt-2 text-sm leading-6 text-teal-900">Notifications are refreshed while your workspace is open. New updates play a brief tone when your browser permits audio. Interview-start alerts include a direct link to the scheduled stage. Use the Notifications page to review or mark alerts as read.</p>
+        </section>
+      </div>
+      <div className="mt-5 flex justify-end border-t border-slate-100 pt-4"><button type="button" onClick={onClose} className="rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#23456f]">Close guide</button></div>
+    </Modal>;
 }
 function Overview({ admin, stats, requests, setPage }) {
     const cards = admin
         ? [
-            { label: 'Awaiting review', value: stats.pending_requests, hint: 'Requests need your attention', icon: ArrowDownLeft, color: 'amber' },
-            { label: 'Scheduled interviews', value: stats.scheduled_interviews, hint: 'Across all candidates', icon: CalendarDays, color: 'teal' },
-            { label: 'Candidate accounts', value: stats.candidates, hint: 'Registered in your workspace', icon: UsersRound, color: 'blue' },
-            { label: 'Question folders', value: stats.libraries, hint: 'Ready-to-use collections', icon: BookOpen, color: 'violet' },
+            { label: 'Awaiting review', value: stats.pending_requests, hint: 'Candidate requests awaiting a decision', icon: ArrowDownLeft, color: 'amber' },
+            { label: 'Scheduled interviews', value: stats.scheduled_interviews, hint: 'Across your candidate pipeline', icon: CalendarDays, color: 'teal' },
+            { label: 'Candidate accounts', value: stats.candidates, hint: 'Candidates in your company workspace', icon: UsersRound, color: 'blue' },
+            { label: 'Question folders', value: stats.libraries, hint: 'Written interview collections', icon: BookOpen, color: 'violet' },
         ]
         : [
-            { label: 'Requests in review', value: stats.pending_requests, hint: 'Waiting for an administrator', icon: Clock3, color: 'amber' },
-            { label: 'Scheduled interviews', value: stats.scheduled_interviews, hint: 'Your upcoming opportunities', icon: CalendarDays, color: 'teal' },
-            { label: 'Upcoming stages', value: stats.upcoming_phases, hint: 'Scheduled interview rounds', icon: BriefcaseBusiness, color: 'blue' },
+            { label: 'Requests in review', value: stats.pending_requests, hint: 'Awaiting a company decision', icon: Clock3, color: 'amber' },
+            { label: 'Scheduled interviews', value: stats.scheduled_interviews, hint: 'Your confirmed interview stages', icon: CalendarDays, color: 'teal' },
+            { label: 'Upcoming stages', value: stats.upcoming_phases, hint: 'Scheduled rounds in your pipeline', icon: BriefcaseBusiness, color: 'blue' },
         ];
     const tones = { amber: 'bg-amber-50 text-amber-700', teal: 'bg-teal-50 text-teal-700', blue: 'bg-blue-50 text-blue-700', violet: 'bg-violet-50 text-violet-700' };
     const recent = requests.slice(0, 5);
     return <div className="space-y-6">
     <div className={`grid gap-4 ${admin ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3'}`}>
       {cards.map(({ label, value, hint, icon: Icon, color }) => <div key={label} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_20px_-15px_rgba(15,23,42,0.24)]">
-        <div className="flex items-start justify-between"><div className={`grid size-10 place-items-center rounded-xl ${tones[color]}`}><Icon size={19}/></div><span className="text-[11px] font-medium text-slate-400">LIVE</span></div>
+        <div className="flex items-start justify-between"><div className={`grid size-10 place-items-center rounded-xl ${tones[color]}`}><Icon size={19}/></div><span className="text-[11px] font-medium text-slate-400">DATABASE</span></div>
         <p className="mt-5 text-3xl font-semibold tracking-tight">{value ?? '—'}</p><p className="mt-1 text-sm font-medium text-slate-700">{label}</p><p className="mt-1 text-xs text-slate-500">{hint}</p>
       </div>)}
     </div>
@@ -276,8 +510,8 @@ function Overview({ admin, stats, requests, setPage }) {
     <div className="grid gap-5 xl:grid-cols-[1.55fr_0.85fr]">
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div><h2 className="text-sm font-semibold">Recent interviews</h2><p className="mt-1 text-xs text-slate-500">Your latest requests and scheduled rounds</p></div>
-          <button onClick={() => setPage(admin ? 'company-requests' : 'interviews')} className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900">View all <ArrowRight size={14}/></button>
+          <div><h2 className="text-sm font-semibold">Recent interview activity</h2><p className="mt-1 text-xs text-slate-500">The latest requests, stages, and recorded results</p></div>
+          <button onClick={() => setPage(admin ? 'company-requests' : 'interviews')} className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900">View all activity <ArrowRight size={14}/></button>
         </div>
         {recent.length ? <div className="divide-y divide-slate-100">
           {recent.map((item) => {
@@ -291,16 +525,16 @@ function Overview({ admin, stats, requests, setPage }) {
             <StatusBadge status={displayRequestStatus(item)}/>
           </div>;
           })}
-        </div> : <EmptyState icon={CalendarDays} title="Nothing on the calendar yet" text={admin ? 'Candidate requests will appear here as they come in.' : 'Request an interview to get your process started.'}/>}
+        </div> : <EmptyState icon={CalendarDays} title="No interview activity yet" text={admin ? 'Candidate requests will appear here when submitted.' : 'Submit an interview request to begin the process.'}/>}
       </section>
 
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
-        <div className="flex items-center gap-3"><div className="grid size-10 place-items-center rounded-xl bg-[#e8f4f2] text-teal-800"><Sparkles size={19}/></div><div><h2 className="text-sm font-semibold">A thoughtful process</h2><p className="mt-1 text-xs text-slate-500">The next steps, at a glance</p></div></div>
+        <div className="flex items-center gap-3"><div className="grid size-10 place-items-center rounded-xl bg-[#e8f4f2] text-teal-800"><Sparkles size={19}/></div><div><h2 className="text-sm font-semibold">Interview workflow</h2><p className="mt-1 text-xs text-slate-500">A concise overview of the process</p></div></div>
         <div className="mt-6 space-y-5">
           {[
-            { step: '01', title: 'Request', text: 'Candidate shares the role and company details.' },
-            { step: '02', title: 'Schedule', text: 'Admin arranges written, oral, and technical rounds.' },
-            { step: '03', title: 'Meet & evaluate', text: 'Track each stage and keep the process moving.' },
+            { step: '01', title: 'Request', text: 'The candidate submits qualifications and a preferred interview type.' },
+            { step: '02', title: 'Schedule', text: 'The company reviews the request and schedules each stage in sequence.' },
+            { step: '03', title: 'Evaluate and decide', text: 'Review results, complete the final stage, and share an offer when appropriate.' },
         ].map((item, index) => <div key={item.step} className="flex gap-3">
             <div className="flex flex-col items-center"><span className="grid size-7 place-items-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-600">{item.step}</span>{index < 2 && <span className="mt-1 h-full min-h-5 w-px bg-slate-200"/>}</div>
             <div className="pb-2"><p className="text-sm font-semibold">{item.title}</p><p className="mt-1 text-xs leading-5 text-slate-500">{item.text}</p></div>
@@ -333,7 +567,7 @@ function CompanyExplorer({ companyAdmin, requests, onRefresh }) {
     {companies.length ? <><div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{pageCompanies.map((company) => <article key={company.id} className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
       {company.media.length ? <CompanyImageCarousel images={company.media} companyName={company.name}/> : <div className="grid h-48 place-items-center bg-gradient-to-br from-slate-100 to-teal-50 text-teal-800"><Building2 size={40} strokeWidth={1.4}/></div>}
       <div className="p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-base font-semibold">{company.name}</h2><p className="mt-1 text-xs text-teal-800">{company.industry}</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-medium text-slate-600">{company.location}</span></div>
-        <p className="mt-3 line-clamp-3 min-h-12 text-sm leading-6 text-slate-600">{company.description || 'Explore current interview opportunities with this company.'}</p>
+        <p className="mt-3 line-clamp-3 min-h-12 text-sm leading-6 text-slate-600">{company.description || 'Review this company profile and available interview opportunities.'}</p>
         {company.website && <a href={company.website} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-medium text-teal-800 hover:underline">Visit company website</a>}
         {(() => {
             const restricted = requests.some((request) => request.company_id === company.id && request.status === 'restricted');
@@ -342,7 +576,7 @@ function CompanyExplorer({ companyAdmin, requests, onRefresh }) {
             return <button disabled={disabled} onClick={() => setSelectedCompany(company.id)} className="mt-5 w-full rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#23456f] disabled:cursor-not-allowed disabled:bg-slate-300">{companyAdmin ? 'Requests unavailable for company admins' : restricted ? 'Request restricted by company' : alreadyRequested ? 'Request already in progress' : 'Request an interview'}</button>;
         })()}
       </div>
-    </article>)}</div><Pagination page={page} pageSize={9} totalItems={companies.length} onPageChange={setPage}/></> : !error && <EmptyState icon={Building2} title="No companies yet" text="Registered companies will appear here for candidates to explore."/>}
+    </article>)}</div><Pagination page={page} pageSize={9} totalItems={companies.length} onPageChange={setPage}/></> : !error && <EmptyState icon={Building2} title="No companies are available" text="Company profiles will appear here when they have been registered."/>}
     {selectedCompany && <RequestModal requests={requests} initialCompanyId={selectedCompany} onClose={() => setSelectedCompany('')} onDone={async () => { setSelectedCompany(''); await onRefresh(); }}/>}
   </div>;
 }
@@ -499,8 +733,8 @@ function MePage({ company, companyAdmin, onRefresh }) {
       <div className="mb-5"><h2 className="text-base font-semibold">{companyAdmin ? 'Company profile' : 'Register a company'}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{companyAdmin ? 'Your public profile is shown to candidates exploring companies.' : 'Register your company to become its administrator. Company administrators cannot request interviews at other companies.'}</p></div>
       {error && <div className="mb-4"><ErrorBanner message={error}/></div>}{notice && <p className="mb-4 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">{notice}</p>}
       <form onSubmit={saveCompany} className="grid gap-4 sm:grid-cols-2">
-        <Field label="Company name" value={details.name} onChange={(value) => update('name', value)} placeholder="e.g. Northstar Labs"/>
-        <Field label="Industry" value={details.industry} onChange={(value) => update('industry', value)} placeholder="e.g. Software"/>
+        <Field label="Company name" value={details.name} onChange={(value) => update('name', value)} placeholder="For example, Northstar Labs"/>
+        <Field label="Industry" value={details.industry} onChange={(value) => update('industry', value)} placeholder="For example, Software"/>
         <Field label="Location" value={details.location} onChange={(value) => update('location', value)} placeholder="City, country"/>
         <Field label="Website (optional)" required={false} value={details.website} onChange={(value) => update('website', value)} placeholder="https://example.com"/>
         <div className="sm:col-span-2"><label className="mb-2 block text-sm font-medium text-slate-700">Company description (optional)</label><textarea rows={4} maxLength={2000} value={details.description} onChange={(event) => update('description', event.target.value)} className={inputClass + ' resize-y'} placeholder="Tell candidates about your company and the roles you hire for."/></div>
@@ -623,19 +857,30 @@ function NotificationsPage({ notifications, unreadCount, onRefresh }) {
         <div className={`grid size-10 shrink-0 place-items-center rounded-xl ${notification.type === 'login_failure' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-800'}`}><Bell size={17}/></div>
         <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{notification.title}</h3>{!notification.read_at && <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800">New</span>}</div><p className="mt-1.5 text-sm leading-6 text-slate-600">{notification.message}</p><p className="mt-2 text-xs text-slate-400">{new Date(notification.created_at).toLocaleString()}</p></div>
         {!notification.read_at && <button type="button" disabled={busy} onClick={() => markAsRead(notification.id)} className="self-center rounded-lg px-2.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50">Mark read</button>}
-      </article>)}</div> : <div className="p-8"><EmptyState icon={Bell} title="No notifications yet" text="Sign-in activity and account alerts will appear here."/></div>}
+      </article>)}</div> : <div className="p-8"><EmptyState icon={Bell} title="No notifications to display" text="Account alerts and interview updates will appear here."/></div>}
     </section>
     <Pagination page={page} pageSize={10} totalItems={notifications.length} onPageChange={setPage}/>
   </div>;
 }
-function Interviews({ admin, canRequest = !admin, requests, onRefresh }) {
+function Interviews({ admin, canRequest = !admin, requests, onRefresh, openTarget = null, onTargetHandled }) {
     const [showRequest, setShowRequest] = useState(false);
     const [scheduleRequest, setScheduleRequest] = useState(null);
+    const [scheduleFocusPhaseId, setScheduleFocusPhaseId] = useState(null);
     const [detailRequest, setDetailRequest] = useState(null);
     const [deleteBusy, setDeleteBusy] = useState(false);
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
     const { confirm, notify } = useFeedback();
+    useEffect(() => {
+        if (!openTarget || admin)
+            return;
+        const targetRequest = requests.find((request) => request.id === openTarget.requestId);
+        if (targetRequest) {
+            setScheduleRequest(targetRequest);
+            setScheduleFocusPhaseId(openTarget.phaseId);
+            onTargetHandled?.();
+        }
+    }, [admin, onTargetHandled, openTarget, requests]);
     const activeCompanyCount = new Set(requests
         .filter(isRequestActive)
         .map((request) => request.company_id)).size;
@@ -678,12 +923,12 @@ function Interviews({ admin, canRequest = !admin, requests, onRefresh }) {
         <p className="text-xs text-slate-500">{formatDate(request.created_at)}</p><StatusBadge status={displayRequestStatus(request)}/>
         <div className="flex items-center gap-1 md:justify-end"><button onClick={() => admin ? setDetailRequest(request) : setScheduleRequest(request)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">{admin ? request.status === 'requested' ? 'Review' : 'Details' : 'Details'}<ArrowRight size={13}/></button>{admin && request.status === 'requested' && <button type="button" disabled={deleteBusy} onClick={() => void deletePendingRequest(request)} aria-label={`Delete ${request.position} request`} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"><Trash2 size={15}/></button>}</div>
         {request.message && <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 md:col-span-5"><span className="font-semibold">Note: </span>{request.message}</p>}
-        {request.phases.length > 0 && <div className="space-y-2 md:col-span-5">{request.phases.map((phase) => <div key={phase.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 px-3 py-2 text-xs text-slate-600"><CalendarDays size={14} className="text-teal-700"/><span className="font-semibold">{phase.title}</span><span>{formatDate(phase.startsAt)}</span><span>{phase.durationMinutes} min</span><StatusBadge status={phase.status}/>{phase.score != null && <span className="font-semibold text-teal-800">Score {phase.score} / {phase.totalPoints}{phase.passed === null ? '' : phase.passed ? ' · Passed' : ' · Not passed'}</span>}{phase.location && <span>· {phase.location}</span>}</div>)}</div>}
-      </div>)}</div> : <EmptyState icon={CalendarDays} title={query ? 'No matching interviews' : 'No interview requests yet'} text={query ? 'Try another search.' : admin ? 'New candidate requests will show up here.' : 'Submit your first interview request to get started.'}/>}
+        {request.phases.length > 0 && <div className="space-y-2 md:col-span-5">{request.phases.map((phase) => <div key={phase.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 px-3 py-2 text-xs text-slate-600"><CalendarDays size={14} className="text-teal-700"/><span className="font-semibold">{phase.title}</span><span>{formatDate(phase.startsAt)}</span><span>{phase.durationMinutes} min</span><StatusBadge status={phase.status}/>{phase.score != null && <span className="font-semibold text-teal-800">Score: {phase.score} / {phase.totalPoints}{phase.passed === null ? '' : phase.passed ? ' · Passed' : ' · Failed'}</span>}{phase.location && <span>· {phase.location}</span>}</div>)}</div>}
+      </div>)}</div> : <EmptyState icon={CalendarDays} title={query ? 'No matching interviews' : 'No interview requests yet'} text={query ? 'Adjust your search criteria and try again.' : admin ? 'Candidate requests will appear here when submitted.' : 'Submit an interview request to begin the process.'}/>}
     </section>
     <Pagination page={page} pageSize={10} totalItems={filtered.length} onPageChange={setPage}/>
     {showRequest && <RequestModal requests={requests} onClose={() => setShowRequest(false)} onDone={async () => { setShowRequest(false); await onRefresh(); }}/> }
-    {scheduleRequest && <ScheduleModal request={scheduleRequest} admin={admin} onClose={() => setScheduleRequest(null)} onDone={async () => { setScheduleRequest(null); await onRefresh(); }}/>}
+    {scheduleRequest && <ScheduleModal request={scheduleRequest} admin={admin} focusPhaseId={scheduleFocusPhaseId} onClose={() => { setScheduleRequest(null); setScheduleFocusPhaseId(null); }} onDone={async () => { setScheduleRequest(null); setScheduleFocusPhaseId(null); await onRefresh(); }}/>}
     {detailRequest && <RequestDetailModal request={detailRequest} onClose={() => setDetailRequest(null)} onRefresh={onRefresh} onSchedule={(requestToSchedule) => { setScheduleRequest(requestToSchedule); setDetailRequest(null); }}/>}
   </div>;
 }
@@ -737,16 +982,16 @@ function RequestModal({ onClose, onDone, initialCompanyId = '', requests = [] })
     }
     return <Modal title="Request an interview" subtitle="Share your qualifications and attach a certificate image for the company to review." onClose={onClose}><form onSubmit={submit} className="space-y-4">
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Company</label><select required value={companyId} onChange={(event) => setCompanyId(event.target.value)} className={inputClass}><option value="">Select a company</option>{companies.map((item) => <option key={item.id} value={item.id} disabled={unavailableCompanyIds.has(item.id)}>{item.name} · {item.location}{unavailableCompanyIds.has(item.id) ? ' · request unavailable' : ''}</option>)}</select>{companies.length === 0 && <p className="mt-1.5 text-xs text-slate-500">No registered companies are available yet.</p>}{selectedCompanyUnavailable && <p className="mt-1.5 text-xs text-amber-700">You already have an active request with this company, or the company has restricted requests.</p>}</div>
-    <Field label="Role or position" value={position} onChange={setPosition} placeholder="e.g. Frontend Engineer"/>
+    <Field label="Role or position" value={position} onChange={setPosition} placeholder="For example, Frontend Engineer"/>
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Preferred interview type</label><div className="grid grid-cols-2 gap-2">{[['live', 'Live'], ['local', 'Local']].map(([value, label]) => <button key={value} type="button" aria-pressed={preferredMode === value} onClick={() => setPreferredMode(value)} className={`rounded-xl border px-4 py-3 text-sm font-semibold ${preferredMode === value ? 'border-teal-600 bg-teal-50 text-teal-900' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{label}</button>)}</div><p className="mt-1 text-xs text-slate-500">Choose one type. The company may propose the other type before approving your request.</p></div>
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Qualifications</label><textarea required minLength={2} maxLength={2000} rows={3} value={qualification} onChange={(event) => setQualification(event.target.value)} className={inputClass + ' resize-y'} placeholder="Degree, field of study, and relevant qualifications"/></div>
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Certificate image</label><input required type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setCertificate(event.target.files?.[0] ?? null)} className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700"/><p className="mt-1 text-xs text-slate-500">JPEG, PNG, or WebP, up to 5 MB.</p></div>
-    <div><label className="mb-2 block text-sm font-medium text-slate-700">A note for the administrator <span className="font-normal text-slate-400">(optional)</span></label><textarea rows={3} value={message} onChange={(event) => setMessage(event.target.value)} className={inputClass + ' resize-y'} placeholder="Share availability or anything helpful…"/></div>
+    <div><label className="mb-2 block text-sm font-medium text-slate-700">Message to the company <span className="font-normal text-slate-400">(optional)</span></label><textarea rows={3} value={message} onChange={(event) => setMessage(event.target.value)} className={inputClass + ' resize-y'} placeholder="Share your availability or any additional information."/></div>
     {error && <ErrorBanner message={error}/>}
     <div className="flex justify-end gap-2 pt-2"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button><button disabled={busy || !companies.length || !companyId || selectedCompanyUnavailable || !preferredMode || !certificate} className="rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send request'}</button></div>
   </form></Modal>;
 }
-function ScheduleModal({ request, admin, onClose, onDone }) {
+function ScheduleModal({ request, admin, onClose, onDone, focusPhaseId = null }) {
     const phaseOrder = ['online', 'oral', 'technical'];
     const nextPhaseType = phaseOrder[request.phases.length] ?? 'online';
     const phaseTemplate = initialPhases.find((item) => item.phaseType === nextPhaseType) ?? initialPhases[0];
@@ -794,6 +1039,14 @@ function ScheduleModal({ request, admin, onClose, onDone }) {
         const timer = window.setInterval(() => setNow(Date.now()), 1000);
         return () => window.clearInterval(timer);
     }, [admin]);
+    useEffect(() => {
+        if (admin || !focusPhaseId)
+            return undefined;
+        const frame = window.requestAnimationFrame(() => {
+            document.getElementById(`interview-phase-${focusPhaseId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        return () => window.cancelAnimationFrame(frame);
+    }, [admin, focusPhaseId]);
     async function respondToTypeChange(response) {
         setModeResponseBusy(true);
         setModeResponseError('');
@@ -887,12 +1140,12 @@ function ScheduleModal({ request, admin, onClose, onDone }) {
                 const attendanceLabel = phase.status === 'dismissed' || now >= startsAt + 5 * 60_000
                     ? 'Attendance window closed'
                     : now < startsAt ? `Available ${formatDate(phase.startsAt)}` : 'Mark attended';
-                return <div key={phase.id} className="rounded-xl border border-slate-200 p-4">
+                return <div key={phase.id} id={`interview-phase-${phase.id}`} className="rounded-xl border border-slate-200 p-4">
             <div className="flex items-center justify-between gap-2"><p className="font-semibold">{phaseLabel(phase.phaseType)}</p><StatusBadge status={phase.status}/></div>
             <p className="mt-2 text-sm text-slate-600">{formatDate(phase.startsAt)} · {phase.durationMinutes} minutes · {phase.mode === 'online' ? 'Live' : 'Local'}</p>
             {phase.location && phase.mode === 'in_person' && <p className="mt-1 text-sm text-slate-500">{phase.location}</p>}
             {phase.notes && <p className="mt-2 text-sm text-slate-600">{phase.notes}</p>}
-            {phase.score != null && <p className="mt-2 text-sm font-semibold text-teal-800">Score {phase.score} / {phase.totalPoints}{phase.passed === null ? '' : phase.passed ? ' · Passed' : ' · Not passed'}</p>}
+            {phase.score != null && <p className="mt-2 text-sm font-semibold text-teal-800">Score: {phase.score} / {phase.totalPoints}{phase.passed === null ? '' : phase.passed ? ' · Passed' : ' · Failed'}</p>}
             {phase.passed != null && phase.score == null && <p className={`mt-2 text-sm font-semibold ${phase.passed ? 'text-emerald-700' : 'text-red-700'}`}>{phase.passed ? 'Passed' : 'Failed'}</p>}
             {isWritten && phase.status !== 'dismissed' && <button disabled={!assessmentCanOpen} onClick={() => setAssessmentPhase(phase)} className="mt-3 rounded-lg bg-[#183256] px-3 py-2 text-xs font-semibold text-white hover:bg-[#23456f] disabled:cursor-not-allowed disabled:bg-slate-300">{phase.attemptStatus && phase.attemptStatus !== 'in_progress' ? 'View Written interview score' : phase.status === 'in_progress' ? 'Continue Written interview' : canAttend ? 'Start Written interview' : attendanceLabel}</button>}
             {!isWritten && phase.status === 'scheduled' && <button disabled={!canAttend || attendanceBusy} onClick={() => void attend(phase)} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#183256] px-3 py-2 text-xs font-semibold text-white hover:bg-[#23456f] disabled:cursor-not-allowed disabled:bg-slate-300">{canAttend ? phase.mode === 'online' ? `Join ${phaseLabel(phase.phaseType)}` : 'Mark attended' : attendanceLabel}{canAttend && phase.mode === 'online' && <ExternalLink size={13}/>}</button>}
@@ -1076,7 +1329,7 @@ function RequestDetailModal({ request, onClose, onRefresh, onSchedule }) {
         <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{phase.title}</p><StatusBadge status={phase.status}/></div>
         <p className="mt-2 text-sm text-slate-600">{formatDate(phase.startsAt)} · {phase.durationMinutes} minutes · {phase.mode === 'online' ? 'Live' : 'Local'}</p>
         {phase.location && phase.mode === 'in_person' && <p className="mt-1 text-xs text-slate-500">{phase.location}</p>}
-        {phase.score != null && <p className="mt-2 text-sm font-semibold text-teal-800">Score {phase.score} / {phase.totalPoints} · {phase.passed ? 'Passed' : 'Not passed'}</p>}
+        {phase.score != null && <p className="mt-2 text-sm font-semibold text-teal-800">Score: {phase.score} / {phase.totalPoints} · {phase.passed ? 'Passed' : 'Failed'}</p>}
         {phase.passed != null && phase.score == null && <p className={`mt-2 text-sm font-semibold ${phase.passed ? 'text-emerald-700' : 'text-red-700'}`}>{phase.passed ? 'Passed' : 'Failed'}</p>}
         {phase.phaseType === 'online' && phase.attemptStatus && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <div><p className="text-xs font-medium text-slate-700">Assessment: {phase.attemptStatus === 'awaiting_review' ? 'Needs review' : phase.attemptStatus === 'graded' ? 'Graded' : 'In progress'}</p>{phase.score != null && <p className="mt-1 text-xs text-slate-500">Current score {phase.score} / {phase.totalPoints}</p>}</div>
@@ -1274,7 +1527,7 @@ function OfferModal({ request, onClose, onDone }) {
     }
     return <Modal title="Prepare job offer" subtitle={`${request.candidate_name} · ${request.position}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Salary and pay period" value={salary} onChange={setSalary} maxLength={100} placeholder="e.g. 80,000 USD per year"/>
+        <Field label="Salary and pay period" value={salary} onChange={setSalary} maxLength={100} placeholder="For example, 80,000 USD per year"/>
         <div><label className="mb-2 block text-sm font-medium text-slate-700">Joining type</label><select value={joiningMode} onChange={(event) => setJoiningMode(event.target.value)} className={inputClass}><option value="live">Live</option><option value="local">Local</option><option value="later">Joining later</option></select></div>
         {joiningMode !== 'later' && <div><label className="mb-2 block text-sm font-medium text-slate-700">Joining date</label><input required type="date" min={new Date().toISOString().slice(0, 10)} value={joiningDate} onChange={(event) => setJoiningDate(event.target.value)} className={inputClass}/></div>}
         {joiningMode === 'local' && <div><label className="mb-2 block text-sm font-medium text-slate-700">Joining address</label><textarea required maxLength={500} rows={3} value={address} onChange={(event) => setAddress(event.target.value)} className={inputClass + ' resize-y'} placeholder="Office address"/></div>}
@@ -1420,7 +1673,7 @@ function AssessmentModal({ phase, onClose }) {
         return <Modal title="Assessment unavailable" onClose={onClose}><ErrorBanner message={error}/><div className="mt-4 flex justify-end"><button onClick={onClose} className="rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white">Close</button></div></Modal>;
     if (session && session.status !== 'in_progress')
         return <Modal title="Assessment result" onClose={onClose}>
-    <div className="rounded-2xl bg-[#eff8f5] p-5 text-center"><div className="mx-auto grid size-12 place-items-center rounded-full bg-white text-teal-700"><Check size={23}/></div><p className="mt-3 text-sm font-medium text-slate-600">Assessment score</p><p className="mt-1 text-4xl font-semibold tracking-tight text-slate-900">{session.score}<span className="text-xl text-slate-400"> / {session.totalPoints}</span></p>{session.passed != null && <p className={`mt-2 text-sm font-semibold ${session.passed ? 'text-emerald-700' : 'text-red-700'}`}>{session.passed ? 'Stage passed' : 'Stage not passed'}</p>}</div>
+    <div className="rounded-2xl bg-[#eff8f5] p-5 text-center"><div className="mx-auto grid size-12 place-items-center rounded-full bg-white text-teal-700"><Check size={23}/></div><p className="mt-3 text-sm font-medium text-slate-600">Assessment score</p><p className="mt-1 text-4xl font-semibold tracking-tight text-slate-900">{session.score}<span className="text-xl text-slate-400"> / {session.totalPoints}</span></p>{session.passed != null && <p className={`mt-2 text-sm font-semibold ${session.passed ? 'text-emerald-700' : 'text-red-700'}`}>{session.passed ? 'Stage passed' : 'Stage failed'}</p>}</div>
     <p className="mt-4 text-sm leading-6 text-slate-600">{session.needsReview ? 'Objective questions were scored automatically. Your written and code responses are waiting for administrator review; the next stage unlocks after the final score is recorded.' : session.passed ? 'You passed this stage. The administrator can now schedule the next interview.' : 'This score did not meet the stage passing mark. No further stage can be scheduled.'}</p>
     <div className="mt-5 flex justify-end"><button onClick={onClose} className="rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white">Done</button></div>
   </Modal>;
@@ -1547,7 +1800,7 @@ function FolderModal({ parentId, onClose, onDone }) {
             setError(reason instanceof Error ? reason.message : 'Could not create folder.');
         }
     }
-    return <Modal title="Create a question folder" onClose={onClose}><form onSubmit={submit} className="space-y-4"><Field label="Folder name" value={name} onChange={setName} placeholder="e.g. React fundamentals"/><Field label="Description" value={description} onChange={setDescription} placeholder="What belongs in this folder?"/>{error && <ErrorBanner message={error}/>}<ModalActions onClose={onClose} submitLabel="Create folder"/></form></Modal>;
+    return <Modal title="Create an interview folder" onClose={onClose}><form onSubmit={submit} className="space-y-4"><Field label="Folder name" value={name} onChange={setName} placeholder="For example, React fundamentals"/><Field label="Description" value={description} onChange={setDescription} placeholder="Describe the contents of this folder." />{error && <ErrorBanner message={error}/>}<ModalActions onClose={onClose} submitLabel="Create folder"/></form></Modal>;
 }
 function QuestionModal({ libraryId, onClose, onDone }) {
     const [type, setType] = useState('mcq');
@@ -1572,7 +1825,7 @@ function QuestionModal({ libraryId, onClose, onDone }) {
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Question type</label><select value={type} onChange={(event) => setType(event.target.value)} className={inputClass}><option value="mcq">Multiple choice</option><option value="short">Short answer</option><option value="long">Long answer</option><option value="code">Code exercise</option></select></div>
     <div><label className="mb-2 block text-sm font-medium text-slate-700">Prompt</label><textarea required minLength={5} rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} className={inputClass + ' resize-y'} placeholder="Write the question…"/></div>
     {type === 'mcq' && <><div><label className="mb-2 block text-sm font-medium text-slate-700">Choices <span className="font-normal text-slate-400">(one per line)</span></label><textarea required rows={4} value={optionsText} onChange={(event) => setOptionsText(event.target.value)} className={inputClass + ' resize-y'} placeholder={'First choice\nSecond choice'}/></div><Field label="Correct choice (exact text)" value={expectedAnswer} onChange={setExpectedAnswer} placeholder="Enter one of the choices exactly"/></>}
-    {type !== 'mcq' && <div><label className="mb-2 block text-sm font-medium text-slate-700">Expected answer / grading rubric</label><textarea rows={3} value={expectedAnswer} onChange={(event) => setExpectedAnswer(event.target.value)} className={inputClass + ' resize-y'} placeholder="Reference answer for reviewer"/><p className="mt-1 text-[11px] text-slate-400">Free-response and code answers need human review in this MVP.</p></div>}
+    {type !== 'mcq' && <div><label className="mb-2 block text-sm font-medium text-slate-700">Expected answer / grading rubric</label><textarea rows={3} value={expectedAnswer} onChange={(event) => setExpectedAnswer(event.target.value)} className={inputClass + ' resize-y'} placeholder="Reference answer for reviewer"/><p className="mt-1 text-[11px] text-slate-400">Free-response and code submissions are reviewed by a company administrator.</p></div>}
     <div className="grid grid-cols-2 gap-3"><div><label className="mb-2 block text-sm font-medium text-slate-700">Points</label><input type="number" min={1} max={100} value={points} onChange={(event) => setPoints(Number(event.target.value))} className={inputClass}/></div><div><label className="mb-2 block text-sm font-medium text-slate-700">Timer (seconds)</label><input type="number" min={10} max={7200} value={timerSeconds} onChange={(event) => setTimerSeconds(Number(event.target.value))} className={inputClass}/></div></div>
     {error && <ErrorBanner message={error}/>}<ModalActions onClose={onClose} submitLabel="Save question"/>
   </form></Modal>;
@@ -1599,7 +1852,7 @@ function TechnicalTaskModal({ onClose, onDone }) {
     }
     return <Modal title="Add a Tech Interview task" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Task title" value={title} onChange={setTitle} placeholder="e.g. Build a searchable product list"/>
+        <Field label="Task title" value={title} onChange={setTitle} placeholder="For example, Build a searchable product list"/>
         <div><label className="mb-2 block text-sm font-medium text-slate-700">Task instructions</label><textarea required minLength={5} maxLength={10000} rows={7} value={description} onChange={(event) => setDescription(event.target.value)} className={inputClass + ' resize-y'} placeholder="Describe the problem, expected behavior, and any constraints."/></div>
         {error && <ErrorBanner message={error}/>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button><button disabled={busy} className="rounded-xl bg-[#183256] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save task'}</button></div>

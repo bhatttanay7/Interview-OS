@@ -5,7 +5,7 @@ import { pool } from '../repository/db.js';
 export async function registerNotificationRoutes(app) {
     app.get('/notifications', { preHandler: authenticate }, async (request) => {
         const [notificationResult, unreadResult] = await Promise.all([
-            pool.query(`SELECT id, type, title, message, read_at, created_at
+            pool.query(`SELECT id, type, title, message, event_key, read_at, created_at
           FROM notifications WHERE user_id = $1 ORDER BY created_at DESC`, [request.user.sub]),
             pool.query('SELECT count(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL', [request.user.sub]),
         ]);
