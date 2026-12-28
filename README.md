@@ -60,14 +60,14 @@ The client uses `http://localhost:3001/api/v1` by default. Set `VITE_API_URL` if
 
 ## Deploy to Render with Neon
 
-The root [`render.yaml`](./render.yaml) describes a Render Node web service for the API and a Render static site for the Vite client. Connect the GitHub repository to Render and create the Blueprint. In the API service’s environment, set:
+The root [`render.yaml`](./render.yaml) describes a Render Node web service for the API and a Render static site for the Vite client. Connect the GitHub repository to Render and create or sync the Blueprint. The API service root redirects to the configured client; use the static site URL for the application and `/api/v1/health` to check API availability. In the API service’s environment, set:
 
 - `DATABASE_URL`: the Neon PostgreSQL connection string (use Neon’s pooled connection string for the app).
 - `JWT_SECRET`: a unique random secret of at least 32 characters. Render generates one when creating the Blueprint.
-- `CLIENT_ORIGIN`: the exact public URL of the Render static site; update this if you use a custom domain.
+- `CLIENT_ORIGIN`: the exact public URL of the Render static site; update this if Render assigns a different domain or you use a custom domain.
 - `PORT`: supplied by Render automatically; the API also supports `API_PORT` for local use.
 
-Set the static site’s `VITE_API_URL` to the API’s public URL plus `/api/v1` (the Blueprint default is `https://interview-os-api.onrender.com/api/v1`). If service names or domains change, update both `VITE_API_URL` and the API’s `CLIENT_ORIGIN`, then redeploy the client because Vite embeds its API URL at build time. The API runs the idempotent PostgreSQL schema migration before startup.
+Set the static site’s `VITE_API_URL` to the API’s public URL plus `/api/v1` (the current Blueprint value is `https://interview-os-5ect.onrender.com/api/v1`). If service names or domains change, update both `VITE_API_URL` and the API’s `CLIENT_ORIGIN`, then redeploy both services because Vite embeds its API URL at build time. The API runs the idempotent PostgreSQL schema migration before startup.
 
 Render build and start commands:
 

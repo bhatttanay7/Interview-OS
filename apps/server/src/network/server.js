@@ -23,6 +23,8 @@ await app.register(cors, {
 await app.register(rateLimit, { max: 100, timeWindow: '1 minute' });
 await app.register(jwt, { secret, sign: { expiresIn: '12h' } });
 await app.register(multipart, { limits: { files: 8, fileSize: 10 * 1024 * 1024 } });
+app.get('/', async (_request, reply) => reply.redirect(process.env.CLIENT_ORIGIN ?? 'http://localhost:5173'));
+app.get('/favicon.ico', async (_request, reply) => reply.code(204).send());
 app.get('/api/v1/health', async () => ({ status: 'ok' }));
 await app.register(async (api) => {
     await registerAuthRoutes(api);
