@@ -60,7 +60,7 @@ The client uses `http://localhost:3001/api/v1` by default. Set `VITE_API_URL` if
 
 ## Deploy to Render with Neon
 
-The root [`render.yaml`](./render.yaml) describes a Render Node web service for the API and a Render static site for the Vite client. Connect the GitHub repository to Render and create or sync the Blueprint. The API service root redirects to the configured client; use the static site URL for the application and `/api/v1/health` to check API availability. In the API service’s environment, set:
+The root [`render.yaml`](./render.yaml) describes a Render Node web service for the API and a Render static site for the Vite client. Connect the GitHub repository to Render and create or sync the Blueprint. The API service root redirects to the configured client; if `CLIENT_ORIGIN` points back to the API, it reports a configuration error instead of creating a redirect loop. Use the static site URL for the application and `/api/v1/health` to check API availability. In the API service’s environment, set:
 
 - `DATABASE_URL`: the Neon PostgreSQL connection string (use Neon’s pooled connection string for the app).
 - `JWT_SECRET`: a unique random secret of at least 32 characters. Render generates one when creating the Blueprint.
