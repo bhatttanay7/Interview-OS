@@ -1,0 +1,20 @@
+{
+  "name": "interview-management-system",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/client",
+    "apps/server"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm run dev --workspace=@ims/server",
+    "dev:client": "npm run dev --workspace=@ims/client",
+    "build": "npm run build --workspace=@ims/server && npm run build --workspace=@ims/client",
+    "db:migrate": "npm run db:migrate --workspace=@ims/server",
+    "start": "npm run start --workspace=@ims/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
